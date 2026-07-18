@@ -3,8 +3,10 @@ type PositionLike = { coords: { latitude: number; longitude: number } };
 const TTL_MS = 600_000;
 const labels: Record<number, string> = { 0: "clear", 1: "mainly clear", 2: "partly cloudy", 3: "overcast", 45: "fog", 48: "rime fog", 51: "drizzle", 61: "rain", 71: "snow", 80: "showers", 95: "thunderstorm" };
 export class WeatherTool {
+  constructor(private readonly enabled = true) {}
   private cached: Weather | null = null; private cachedAt = 0;
   async get(): Promise<Weather | null> {
+    if (!this.enabled) return null;
     if (this.cached && Date.now() - this.cachedAt < TTL_MS) return this.cached;
     try {
       const position = await this.position();

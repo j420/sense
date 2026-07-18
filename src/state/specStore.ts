@@ -37,8 +37,13 @@ export class SpecStore {
   get pins(): Readonly<PinSet> {
     const pins: Partial<SceneSpec> = {};
     for (const path of this.pinnedPaths) {
-      const group = path.split(".")[0];
-      if (group && group in this.targetValue) {
+      const [group, leaf] = path.split(".");
+      if (group && leaf && group in this.targetValue) {
+        const key = group as keyof SceneSpec;
+        const groupPins = (pins[key] ?? {}) as Record<string, unknown>;
+        const source = this.targetValue[key] as Record<string, unknown>;
+        pins[key] = { ...groupPins, [leaf]: source[leaf] } as never;
+      } else if (group && group in this.targetValue) {
         const key = group as keyof SceneSpec;
         pins[key] = this.targetValue[key] as never;
       }
