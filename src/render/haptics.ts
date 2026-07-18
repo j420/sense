@@ -1,0 +1,3 @@
+import type { SceneSpec } from "../config/schema";
+export class Haptics { constructor(private readonly getTransport:()=>{seconds:number}){} update(spec:Readonly<SceneSpec>):void { if(!("vibrate" in navigator)||typeof navigator.vibrate!=="function")return; if(spec.haptic.pattern==="off"){navigator.vibrate(0);return;} const n=Math.round(20+80*spec.haptic.intensity); const pattern=spec.haptic.pattern==="heartbeat"?[n,80,n]:[n]; navigator.vibrate(pattern); void this.getTransport().seconds; } stop():void { if("vibrate" in navigator) navigator.vibrate(0); } }
+export function triggerHaptics():boolean { return "vibrate" in navigator&&typeof navigator.vibrate==="function"?navigator.vibrate(20):false; }

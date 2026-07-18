@@ -1,0 +1,3 @@
+import type { SceneSpec } from "../config/schema";
+export class LightField { private spec: Readonly<SceneSpec> | null=null; constructor(private readonly canvas: HTMLCanvasElement) {} update(spec: Readonly<SceneSpec>): void { this.spec=spec; } tick(t:number):void { if(!this.spec)return; const c=this.canvas.getContext("2d"); if(!c)return; const b=55+15*Math.sin(t/1000*this.spec.light.breathe_rate*Math.PI*2); c.fillStyle=`hsl(${this.spec.light.hue} ${this.spec.light.sat*100}% ${b}%)`; c.fillRect(0,0,this.canvas.width,this.canvas.height); requestAnimationFrame((next)=>this.tick(next)); } }
+export function renderLightField(): void {}

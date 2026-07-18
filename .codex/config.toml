@@ -1,0 +1,2 @@
+# Use the flagship GPT-5.6 model for this repository.
+model = "gpt-5.6-sol"
