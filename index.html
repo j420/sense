@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101014" />
+    <title>SENSE Engine</title>
+    <style>
+      html, body, #app { width: 100%; min-height: 100%; margin: 0; }
+      body { background: #101014; color: #f5f3ef; font-family: system-ui, sans-serif; }
+      #app { display: grid; place-items: center; position: relative; overflow: hidden; }
+      canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .shell { position: relative; z-index: 1; display: grid; gap: 0.75rem; justify-items: center; }
+      button { min-width: 9rem; min-height: 3rem; font: inherit; }
+      #status { margin: 0; font-size: 0.875rem; }
+    </style>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="light-field" aria-hidden="true"></canvas>
+      <section class="shell" aria-label="SENSE Engine session controls">
+        <button id="begin" type="button">Begin</button>
+        <p id="status" role="status">Ready when you are.</p>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
