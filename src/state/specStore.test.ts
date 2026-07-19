@@ -44,4 +44,15 @@ describe("SpecStore and Interpolator", () => {
     interpolator.tick(16);
     expect(store.target.music.key).toBe("D_major");
   });
+  it("steers the target toward a declared intent while pins still win", () => {
+    const store = new SpecStore(scene(80));
+    store.setIntent("sleep");
+    expect(store.target.music.bpm).toBeLessThan(80); // intent immediately tilts toward calm
+    store.applyProposal({ ...scene(100), mood: { valence: 0, arousal: 0.8 } });
+    expect(store.target.mood.arousal).toBeLessThan(0.8); // the model proposal is steered, not taken literally
+    store.writeFromInspector({ light: { ...scene(80).light, hue: 200 } }, { pin: true });
+    store.applyProposal(scene(60));
+    expect(store.target.light.hue).toBe(200); // a pinned leaf survives the intent tilt
+    expect(store.intent).toBe("sleep");
+  });
 });

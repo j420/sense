@@ -34,19 +34,43 @@ describe("room-pinned pan", () => {
 });
 
 describe("light field", () => {
-  it("uses breathe_rate to render a bounded HSL light field", () => {
+  it("renders a breathing radial bloom from the light spec", () => {
+    const addColorStop = vi.fn();
+    const gradient = { addColorStop } as unknown as CanvasGradient;
+    const createRadialGradient = vi.fn(() => gradient);
     const fillRect = vi.fn();
-    const context = { fillStyle: "", fillRect } as unknown as CanvasRenderingContext2D;
+    const context = { fillStyle: "" as string | CanvasGradient, fillRect, createRadialGradient } as unknown as CanvasRenderingContext2D;
     const canvas = { width: 100, height: 200, getContext: vi.fn(() => context) } as unknown as HTMLCanvasElement;
     const request = vi.spyOn(globalThis, "requestAnimationFrame").mockReturnValue(1);
     const light = new LightField(canvas);
     light.update(spec());
     light.tick(1_250);
-    expect(context.fillStyle).toContain("hsl(20 50%");
     expect(fillRect).toHaveBeenCalledWith(0, 0, 100, 200);
+    expect(fillRect).toHaveBeenCalledTimes(2); // base wash + bloom overlay
+    expect(createRadialGradient).toHaveBeenCalledOnce();
+    const stops = addColorStop.mock.calls.map((call) => call[1] as string);
+    expect(stops).toHaveLength(3);
+    expect(stops.some((color) => color.startsWith("hsl(20 "))).toBe(true); // hue 20 from the spec
     expect(request).toHaveBeenCalledOnce();
     light.stop();
     request.mockRestore();
+  });
+
+  it("freezes the breath phase under reduced motion", () => {
+    const addColorStop = vi.fn();
+    const createRadialGradient = vi.fn(() => ({ addColorStop }) as unknown as CanvasGradient);
+    const context = { fillStyle: "" as string | CanvasGradient, fillRect: vi.fn(), createRadialGradient } as unknown as CanvasRenderingContext2D;
+    const canvas = { width: 100, height: 200, getContext: vi.fn(() => context) } as unknown as HTMLCanvasElement;
+    vi.spyOn(globalThis, "requestAnimationFrame").mockReturnValue(1);
+    const light = new LightField(canvas);
+    light.setReducedMotion(true);
+    light.update(spec());
+    light.tick(1_250);
+    const first = addColorStop.mock.calls.map((call) => call[1] as string);
+    light.tick(9_999); // a very different time...
+    const second = addColorStop.mock.calls.slice(3).map((call) => call[1] as string);
+    expect(second).toEqual(first); // ...produces an identical, non-breathing field
+    light.stop();
   });
 });
 

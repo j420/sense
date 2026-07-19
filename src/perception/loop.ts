@@ -1,3 +1,4 @@
+import type { SceneSpec } from "../config/schema";
 import type { FusionFeatures } from "../fusion/sensorFusion";
 import type { AbstentionMachine } from "../guardrails/abstention";
 import type { SpecStore } from "../state/specStore";
@@ -17,6 +18,16 @@ const TERRA_CONFIDENCE_THRESHOLD = 0.6;
 
 export interface FrameSource { grab(): { jpegBase64: string }; grabLuma(): Float32Array; grabRgbMean(): { r: number; g: number; b: number }; }
 export interface FusionSource { update(luma: Float32Array, rgbMean: { r: number; g: number; b: number }): FusionFeatures; }
+/** Live view of one perception cycle for the transparency HUD: what the model proposed and what the engine did. */
+export interface PerceptionDiagnostics {
+  state: "ACTIVE" | "HOLD";
+  reason: string;
+  tier: ModelTier;
+  confidence: number;
+  applied: boolean;
+  proposal: SceneSpec | null;
+  latencyMs: number;
+}
 export interface PerceptionLoopDeps {
   grab: FrameSource;
   fusion: FusionSource;
@@ -26,6 +37,7 @@ export interface PerceptionLoopDeps {
   abstention: AbstentionMachine;
   telemetry?: Telemetry;
   onStatus?(message: string): void;
+  onDiagnostics?(diagnostics: PerceptionDiagnostics): void;
   onRunaway?(): void;
   tier?: ModelTier;
 }
@@ -110,6 +122,7 @@ export class ManagedPerceptionLoop implements PerceptionLoop {
       if (features.insufficient) {
         const output = this.deps.abstention.step({ abstain: false, confidence: 0, malformed: false, timedOut: false, insufficient: true }, true);
         this.deps.onStatus?.(`Holding scene: ${output.reason}`);
+        this.deps.onDiagnostics?.({ state: "HOLD", reason: output.reason, tier: this.tier, confidence: 0, applied: false, proposal: null, latencyMs: performance.now() - startedAt });
         nextInterval = output.recommendedIntervalMs || 4_000;
         return;
       }
@@ -130,15 +143,19 @@ export class ManagedPerceptionLoop implements PerceptionLoop {
       if (result.rateLimited) {
         nextInterval = RATE_LIMIT_INTERVAL_MS;
         this.deps.onStatus?.("Model is rate limited; retrying in a moment.");
+        this.deps.onDiagnostics?.({ state: "HOLD", reason: "model rate limited", tier: this.tier, confidence: 0, applied: false, proposal: null, latencyMs: performance.now() - startedAt });
       } else if (!stale && features) {
         const output = this.deps.abstention.step({ abstain: result.spec?.abstain ?? false, confidence: result.spec?.confidence ?? 0, malformed: result.malformed, timedOut, insufficient: features.insufficient }, features.motionEnergy < 0.02);
         nextInterval = output.recommendedIntervalMs || BASE_INTERVAL_MS;
+        let applied = false;
         if (result.spec && !result.malformed && !result.aborted && !timedOut && !output.freezeTarget) {
           this.deps.store.applyProposal(result.spec);
+          applied = true;
           // Under the cost safeguard, stay on the efficient tier instead of escalating to the pricier one.
           this.tier = !this.costConstrained && result.spec.confidence < TERRA_CONFIDENCE_THRESHOLD && this.tier === "luna" ? "terra" : "luna";
         }
         this.deps.onStatus?.(output.freezeTarget ? `Holding scene: ${output.reason}` : "SENSE session is sensing.");
+        this.deps.onDiagnostics?.({ state: output.state, reason: output.reason, tier: this.tier, confidence: result.spec?.confidence ?? 0, applied, proposal: result.spec ?? null, latencyMs: performance.now() - startedAt });
       } else if (stale) {
         nextInterval = STALE_REFRESH_INTERVAL_MS;
       }
