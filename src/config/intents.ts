@@ -24,17 +24,21 @@ export interface IntentPreset {
   id: Intent;
   label: string;
   blurb: string;
+  /** Present-tense hero headline for this goal, e.g. "Easing down". */
+  verb: string;
   anchor: IntentAnchor;
 }
 
-/** Fraction of the way from the model's target toward the intent anchor. A tilt, never a takeover. */
+/** Ongoing per-proposal tilt toward the anchor while sensing. A gentle steer, never a takeover. */
 export const INTENT_STRENGTH = 0.35;
+/** Strong one-shot tilt applied the moment a human picks an intent, so the choice reads decisively. */
+export const INTENT_SELECT_STRENGTH = 0.8;
 
 export const INTENTS: readonly IntentPreset[] = [
-  { id: "focus", label: "Focus", blurb: "Alert but calm", anchor: { valence: 0.2, arousal: 0.1, bpm: 72, density: 0.35, brightness: 0.55, hue: 210, sat: 0.35, breathe_rate: 0.18, intensity: 0.15 } },
-  { id: "unwind", label: "Unwind", blurb: "Ease down", anchor: { valence: 0.3, arousal: -0.2, bpm: 64, density: 0.3, brightness: 0.4, hue: 30, sat: 0.4, breathe_rate: 0.14, intensity: 0.2 } },
-  { id: "sleep", label: "Sleep", blurb: "Drift off", anchor: { valence: 0.1, arousal: -0.6, bpm: 56, density: 0.15, brightness: 0.2, hue: 20, sat: 0.3, breathe_rate: 0.08, intensity: 0.1 } },
-  { id: "ground", label: "Ground", blurb: "Steady and present", anchor: { valence: 0, arousal: -0.3, bpm: 60, density: 0.25, brightness: 0.35, hue: 140, sat: 0.45, breathe_rate: 0.12, intensity: 0.35 } }
+  { id: "focus", label: "Focus", blurb: "Alert but calm", verb: "Finding focus", anchor: { valence: 0.2, arousal: 0.1, bpm: 72, density: 0.35, brightness: 0.55, hue: 210, sat: 0.35, breathe_rate: 0.18, intensity: 0.15 } },
+  { id: "unwind", label: "Unwind", blurb: "Ease down", verb: "Easing down", anchor: { valence: 0.3, arousal: -0.2, bpm: 64, density: 0.3, brightness: 0.4, hue: 30, sat: 0.4, breathe_rate: 0.14, intensity: 0.2 } },
+  { id: "sleep", label: "Sleep", blurb: "Drift off", verb: "Drifting off", anchor: { valence: 0.1, arousal: -0.6, bpm: 56, density: 0.15, brightness: 0.2, hue: 20, sat: 0.3, breathe_rate: 0.08, intensity: 0.1 } },
+  { id: "ground", label: "Ground", blurb: "Steady and present", verb: "Grounding", anchor: { valence: 0, arousal: -0.3, bpm: 60, density: 0.25, brightness: 0.35, hue: 140, sat: 0.45, breathe_rate: 0.12, intensity: 0.35 } }
 ];
 
 export function intentAnchor(intent: Intent): IntentAnchor {

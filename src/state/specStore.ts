@@ -1,6 +1,6 @@
 import { applyGuardrails, applyPins, clampRanges, snapEnums, structuralValidate, type PinSet } from "../guardrails/guardrails";
 import type { SceneSpec } from "../config/schema";
-import { INTENT_STRENGTH, biasToward, intentAnchor, type Intent } from "../config/intents";
+import { INTENT_SELECT_STRENGTH, INTENT_STRENGTH, biasToward, intentAnchor, type Intent } from "../config/intents";
 import { INTERPOLATOR_TOKEN } from "./interpolatorToken";
 
 const HISTORY_LIMIT = 64;
@@ -71,7 +71,7 @@ export class SpecStore {
   setIntent(intent: Intent | null): void {
     this.intentValue = intent;
     if (!intent) return;
-    const steered = biasToward(this.targetValue, intentAnchor(intent), INTENT_STRENGTH);
+    const steered = biasToward(this.targetValue, intentAnchor(intent), INTENT_SELECT_STRENGTH);
     this.targetValue = this.withPinnedLeaves(steered, this.targetValue);
     this.modelTarget = this.targetValue;
   }
