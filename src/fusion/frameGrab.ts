@@ -54,6 +54,21 @@ export class FrameGrabber {
     return this.luma;
   }
 
+  grabRgbMean(): { r: number; g: number; b: number } {
+    this.lumaContext.drawImage(this.video, 0, 0, LUMA_EDGE, LUMA_EDGE);
+    const rgba = this.lumaContext.getImageData(0, 0, LUMA_EDGE, LUMA_EDGE).data;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    for (let channel = 0; channel < rgba.length; channel += 4) {
+      r += rgba[channel] ?? 0;
+      g += rgba[channel + 1] ?? 0;
+      b += rgba[channel + 2] ?? 0;
+    }
+    const pixels = Math.max(1, rgba.length / 4);
+    return { r: r / pixels, g: g / pixels, b: b / pixels };
+  }
+
   private captureSize(): { width: number; height: number } {
     const sourceWidth = this.video.videoWidth;
     const sourceHeight = this.video.videoHeight;
@@ -71,7 +86,7 @@ export class FrameGrabber {
   }
 }
 
-export async function startCamera(onEnded: () => void): Promise<CameraSession> {
+export async function startCamera(onEnded: () => void): Promise<CameraSession & { video: HTMLVideoElement }> {
   const stream = await navigator.mediaDevices.getUserMedia({
     video: { facingMode: "environment" }
   });
@@ -81,8 +96,27 @@ export async function startCamera(onEnded: () => void): Promise<CameraSession> {
     track.addEventListener("ended", onEnded, { once: true });
   }
 
+  const video = document.createElement("video");
+  video.autoplay = true;
+  video.muted = true;
+  video.playsInline = true;
+  video.srcObject = stream;
+  void video.play().catch(() => undefined);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Camera video initialization timed out.")), 5_000);
+      video.addEventListener("loadedmetadata", () => { clearTimeout(timeout); resolve(); }, { once: true });
+      video.addEventListener("error", () => { clearTimeout(timeout); reject(new Error("Camera video failed to initialize.")); }, { once: true });
+    });
+  } catch (error) {
+    video.srcObject = null;
+    for (const track of tracks) track.stop();
+    throw error;
+  }
   return {
+    video,
     stop: (): void => {
+      video.srcObject = null;
       for (const track of tracks) {
         track.stop();
       }

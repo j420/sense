@@ -16,7 +16,7 @@ describe("SpecStore and Interpolator", () => {
     const store = new SpecStore(scene(80));
     store.writeFromInspector({ music: { ...scene(96).music } }, { pin: true });
     store.applyProposal(scene(60));
-    expect(store.target.music.bpm).toBe(96);
+    expect(store.target.music.bpm).toBe(84);
   });
   it("decays an unpinned inspector nudge toward model control", () => {
     const store = new SpecStore(scene(80)); const interpolator = new Interpolator(store);

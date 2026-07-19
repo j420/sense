@@ -1,11 +1,18 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { AbstentionMachine } from "./abstention";
 
-describe("AbstentionMachine transitions (human implementation pending)", () => {
-  it.todo("enters HOLD when a proposal sets abstain to true");
-  it.todo("enters HOLD when confidence is below CONF_MIN (0.45)");
-  it.todo("enters HOLD for malformed, refused, or timed-out model output");
-  it.todo("enters HOLD when FusionFeatures reports insufficient local signal");
-  it.todo("freezes the last committed target throughout HOLD");
-  it.todo("requires RECOVER_N (2) consecutive good commits before returning ACTIVE");
-  it.todo("recommends a four-second interval for persistent HOLD with a static scene");
+const good = { abstain: false, confidence: .8, malformed: false, timedOut: false, insufficient: false };
+describe("AbstentionMachine", () => {
+  it("enters HOLD for every unsafe input and freezes the target", () => {
+    for (const input of [{ ...good, abstain: true }, { ...good, confidence: .44 }, { ...good, malformed: true }, { ...good, timedOut: true }, { ...good, insufficient: true }]) {
+      const output = new AbstentionMachine().step(input, false); expect(output.state).toBe("HOLD"); expect(output.freezeTarget).toBe(true);
+    }
+  });
+  it("requires two good commits to recover", () => {
+    const machine = new AbstentionMachine(); machine.step({ ...good, abstain: true }, false);
+    expect(machine.step(good, false).state).toBe("HOLD"); expect(machine.step(good, false).state).toBe("ACTIVE");
+  });
+  it("backs static HOLD off to four seconds", () => {
+    expect(new AbstentionMachine().step({ ...good, insufficient: true }, true).recommendedIntervalMs).toBe(4_000);
+  });
 });
