@@ -11,6 +11,7 @@ const COST_RUNAWAY_INTERVAL_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 2_500;
 const WEATHER_TIMEOUT_MS = 1_000;
 const MOTION_SAMPLE_MS = 250;
+const STALE_REFRESH_INTERVAL_MS = 300;
 const MOTION_SUPERSEDE = 0.28;
 const TERRA_CONFIDENCE_THRESHOLD = 0.6;
 
@@ -102,6 +103,7 @@ export class ManagedPerceptionLoop implements PerceptionLoop {
     let features: FusionFeatures | null = null;
     let didTimeout = false;
     let nextInterval = BASE_INTERVAL_MS;
+    let controller: AbortController | null = null;
     try {
       const luma = this.deps.grab.grabLuma();
       features = this.deps.fusion.update(luma, this.deps.grab.grabRgbMean());
@@ -114,12 +116,15 @@ export class ManagedPerceptionLoop implements PerceptionLoop {
       const frame = this.deps.grab.grab();
       const weather = await optionalWeather(this.deps.weather);
       if (!this.running || epoch !== this.epoch) return;
-      const controller = new AbortController();
+      controller = new AbortController();
       this.controller = controller;
       this.staleRequest = false;
-      this.timeout = setTimeout(() => { didTimeout = true; controller.abort(); }, REQUEST_TIMEOUT_MS);
+      const activeController = controller;
+      this.timeout = setTimeout(() => { didTimeout = true; activeController.abort(); }, REQUEST_TIMEOUT_MS);
       this.monitorMotion(controller);
       const result = await this.deps.client.perceive(frame.jpegBase64, featureText(features, weather, this.deps.weather), this.tier, controller.signal);
+      // The loop may have been stopped or re-started while awaiting; never mutate state for a stale attempt.
+      if (!this.running || epoch !== this.epoch) return;
       const timedOut = didTimeout || result.timedOut;
       const stale = this.staleRequest;
       if (result.rateLimited) {
@@ -130,23 +135,28 @@ export class ManagedPerceptionLoop implements PerceptionLoop {
         nextInterval = output.recommendedIntervalMs || BASE_INTERVAL_MS;
         if (result.spec && !result.malformed && !result.aborted && !timedOut && !output.freezeTarget) {
           this.deps.store.applyProposal(result.spec);
-          this.tier = result.spec.confidence < TERRA_CONFIDENCE_THRESHOLD && this.tier === "luna" ? "terra" : "luna";
+          // Under the cost safeguard, stay on the efficient tier instead of escalating to the pricier one.
+          this.tier = !this.costConstrained && result.spec.confidence < TERRA_CONFIDENCE_THRESHOLD && this.tier === "luna" ? "terra" : "luna";
         }
         this.deps.onStatus?.(output.freezeTarget ? `Holding scene: ${output.reason}` : "SENSE session is sensing.");
       } else if (stale) {
-        nextInterval = 0;
+        nextInterval = STALE_REFRESH_INTERVAL_MS;
       }
       const event = { tier: result.tier, latencyMs: performance.now() - startedAt, aborted: result.aborted, timedOut, malformed: result.malformed || result.rateLimited, state: result.rateLimited ? "BACKOFF" : "ACTIVE" };
       this.deps.telemetry?.record(result.usage ? { ...event, usage: result.usage } : event);
-      if (this.costConstrained) nextInterval = Math.max(nextInterval, COST_RUNAWAY_INTERVAL_MS);
     } catch {
       nextInterval = 4_000;
       this.deps.onStatus?.("Sensing paused; retrying shortly.");
     } finally {
-      if (this.timeout !== null) clearTimeout(this.timeout);
-      if (this.motionTimer !== null) clearTimeout(this.motionTimer);
-      this.timeout = this.motionTimer = null;
-      this.controller = null;
+      // Only tear down when this attempt still owns the controller: a lagging finalizer from a
+      // superseded attempt must never clear a newer in-flight request's controller or timers.
+      if (this.controller === controller) {
+        if (this.timeout !== null) clearTimeout(this.timeout);
+        if (this.motionTimer !== null) clearTimeout(this.motionTimer);
+        this.timeout = this.motionTimer = null;
+        this.controller = null;
+      }
+      if (this.costConstrained) nextInterval = Math.max(nextInterval, COST_RUNAWAY_INTERVAL_MS);
       if (this.running && epoch === this.epoch) this.schedule(nextInterval, epoch);
     }
   }
@@ -155,5 +165,9 @@ export class ManagedPerceptionLoop implements PerceptionLoop {
 function featureText(features: FusionFeatures, weather: Weather | null, weatherTool: Pick<WeatherTool, "toFeatureString">): string {
   return [`motion_energy: ${features.motionEnergy.toFixed(3)}`, `luma_mean: ${features.lumaMean.toFixed(3)}`, `luma_variance: ${features.lumaVar.toFixed(4)}`, `hue_mean: ${features.hueMean}`, `saturation_mean: ${features.satMean.toFixed(3)}`, `signal: ${features.insufficient ? features.insufficiencyReason ?? "insufficient" : "adequate"}`, weatherTool.toFeatureString(weather)].join("\n");
 }
-function optionalWeather(weather: Pick<WeatherTool, "get">): Promise<Weather | null> { return Promise.race([weather.get().catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), WEATHER_TIMEOUT_MS))]); }
+function optionalWeather(weather: Pick<WeatherTool, "get">): Promise<Weather | null> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), WEATHER_TIMEOUT_MS); });
+  return Promise.race([weather.get().catch(() => null), timeout]).finally(() => clearTimeout(timer));
+}
 export function createPerceptionLoop(deps: PerceptionLoopDeps): PerceptionLoop { return new ManagedPerceptionLoop(deps); }

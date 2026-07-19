@@ -41,7 +41,9 @@ export class Compass {
 
     return new Promise<boolean>((resolve) => {
       this.resolveStart = resolve;
-      this.timeoutId = setTimeout(() => this.stop(), START_TIMEOUT_MS);
+      // Report "not yet available" after the warm-up window but keep listening: on Android the first
+      // absolute-orientation sample often arrives after >2s, and tearing down would disable spatial for good.
+      this.timeoutId = setTimeout(() => this.resolveAvailability(false), START_TIMEOUT_MS);
     });
   }
 

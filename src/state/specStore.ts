@@ -1,4 +1,4 @@
-import { applyGuardrails, type PinSet } from "../guardrails/guardrails";
+import { applyGuardrails, applyPins, clampRanges, snapEnums, structuralValidate, type PinSet } from "../guardrails/guardrails";
 import type { SceneSpec } from "../config/schema";
 import { INTERPOLATOR_TOKEN } from "./interpolatorToken";
 
@@ -60,8 +60,12 @@ export class SpecStore {
 
   writeFromInspector(patch: Partial<SceneSpec>, options: InspectorOptions = {}): void {
     const candidate = mergeScene(this.targetValue, patch);
-    const guarded = applyGuardrails(this.currentValue, candidate, this.pins);
-    this.targetValue = guarded.target;
+    // Human edits are intentional, not noisy model output. Validate/clamp/enum-snap and honor pins,
+    // but bypass the model-smoothing stages (rate limit, hysteresis/dwell, deadband) so the human's
+    // choice takes effect at once instead of being throttled/held like a model proposal. A discrete
+    // key change lands immediately here; pin it to keep it, else it eases back toward model control.
+    const sanitized = snapEnums(clampRanges(structuralValidate(candidate)));
+    this.targetValue = applyPins(sanitized, this.pins);
     if (options.pin) {
       for (const path of changedPaths(patch)) this.pinnedPaths.add(path);
     } else {
