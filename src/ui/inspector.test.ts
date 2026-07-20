@@ -20,7 +20,8 @@ describe("Inspector", () => {
     if (!bpm) throw new Error("BPM editor was not mounted.");
     bpm.value = "96";
     bpm.dispatchEvent(new Event("input"));
-    expect(store.target.music.bpm).toBe(84);
+    // A human edit takes effect at the requested value rather than being rate-limited like a model proposal.
+    expect(store.target.music.bpm).toBe(96);
   });
 
   it("does not overwrite a focused live editor", () => {

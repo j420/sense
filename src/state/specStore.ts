@@ -1,5 +1,6 @@
-import { applyGuardrails, type PinSet } from "../guardrails/guardrails";
+import { applyGuardrails, applyPins, clampRanges, snapEnums, structuralValidate, type PinSet } from "../guardrails/guardrails";
 import type { SceneSpec } from "../config/schema";
+import { INTENT_SELECT_STRENGTH, INTENT_STRENGTH, biasToward, intentAnchor, type Intent } from "../config/intents";
 import { INTERPOLATOR_TOKEN } from "./interpolatorToken";
 
 const HISTORY_LIMIT = 64;
@@ -25,6 +26,8 @@ export class SpecStore {
   private readonly entries: SpecHistoryEntry[] = [];
   private seqValue = 0;
   private nudgeTicks = 0;
+  private intentValue: Intent | null = null;
+  private lastNotes: string[] = [];
 
   constructor(initial: SceneSpec = initialSpec()) {
     this.currentValue = structuredClone(initial);
@@ -51,17 +54,36 @@ export class SpecStore {
     return pins;
   }
   get seq(): number { return this.seqValue; }
+  get intent(): Intent | null { return this.intentValue; }
+  /** Guardrail decisions from the most recent proposal (e.g. "proposal abstained; retained committed target"). */
+  get notes(): ReadonlyArray<string> { return this.lastNotes; }
 
   applyProposal(proposal: SceneSpec): void {
     const guarded = applyGuardrails(this.currentValue, proposal, this.pins);
-    this.modelTarget = guarded.target;
-    this.targetValue = this.withPinnedLeaves(guarded.target, this.targetValue);
+    this.lastNotes = guarded.notes;
+    // The human's declared intent tilts where the guardrailed target settles; pins still win over the tilt.
+    const steered = this.intentValue ? biasToward(guarded.target, intentAnchor(this.intentValue), INTENT_STRENGTH) : guarded.target;
+    this.modelTarget = steered;
+    this.targetValue = this.withPinnedLeaves(steered, this.targetValue);
+  }
+
+  /** Human-declared session goal. Immediately tilts the current target so it responds even in manual mode. */
+  setIntent(intent: Intent | null): void {
+    this.intentValue = intent;
+    if (!intent) return;
+    const steered = biasToward(this.targetValue, intentAnchor(intent), INTENT_SELECT_STRENGTH);
+    this.targetValue = this.withPinnedLeaves(steered, this.targetValue);
+    this.modelTarget = this.targetValue;
   }
 
   writeFromInspector(patch: Partial<SceneSpec>, options: InspectorOptions = {}): void {
     const candidate = mergeScene(this.targetValue, patch);
-    const guarded = applyGuardrails(this.currentValue, candidate, this.pins);
-    this.targetValue = guarded.target;
+    // Human edits are intentional, not noisy model output. Validate/clamp/enum-snap and honor pins,
+    // but bypass the model-smoothing stages (rate limit, hysteresis/dwell, deadband) so the human's
+    // choice takes effect at once instead of being throttled/held like a model proposal. A discrete
+    // key change lands immediately here; pin it to keep it, else it eases back toward model control.
+    const sanitized = snapEnums(clampRanges(structuralValidate(candidate)));
+    this.targetValue = applyPins(sanitized, this.pins);
     if (options.pin) {
       for (const path of changedPaths(patch)) this.pinnedPaths.add(path);
     } else {

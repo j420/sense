@@ -13,7 +13,7 @@ export class FrameGrabber {
   private readonly luma = new Float32Array(LUMA_EDGE * LUMA_EDGE);
 
   constructor(private readonly video: HTMLVideoElement) {
-    const captureContext = this.captureCanvas.getContext("2d", { willReadFrequently: true });
+    const captureContext = this.captureCanvas.getContext("2d");
     const lumaContext = this.lumaCanvas.getContext("2d", { willReadFrequently: true });
 
     if (!captureContext || !lumaContext) {

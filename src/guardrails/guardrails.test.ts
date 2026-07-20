@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyDeadband, applyGuardrails, applyHysteresisDwell, clampRanges, rateLimit, snapEnums, structuralValidate } from "./guardrails";
+import { GUARDRAIL_CONFIG } from "../config/guardrails.config";
 import type { SceneSpec } from "../config/schema";
 
 const scene = (): SceneSpec => ({ schema_version: "1.0.0", seq: 1, mood: { valence: 0, arousal: 0 }, music: { key: "C_major", bpm: 80, density: .5, brightness: .5 }, light: { hue: 350, sat: .5, breathe_rate: .2 }, haptic: { pattern: "off", intensity: 0, sync: "free" }, spatial: { pan_bias: 0, width: .5 }, confidence: 1, abstain: false, reason: "ok" });
@@ -37,5 +38,14 @@ describe("guardrail pipeline", () => {
     const previous = scene(); const proposal = scene(); proposal.abstain = true; proposal.music.bpm = 100;
     const result = applyGuardrails(previous, proposal, { music: { ...previous.music, bpm: 90 } });
     expect(result.target.music.bpm).toBe(90); expect(result.notes).toContain("proposal abstained; retained committed target");
+  });
+  it("keeps every rate limit above its deadband so rate-limited steps still converge", () => {
+    // Deadband runs after rate-limit against the same baseline; if a field's max step were <= its deadband,
+    // every step would be cancelled and the field could never reach its target.
+    const rl = GUARDRAIL_CONFIG.rateLimit;
+    for (const step of [rl.bpm, rl.valence, rl.arousal, rl.density, rl.brightness, rl.width, rl.panBias]) {
+      expect(step).toBeGreaterThan(GUARDRAIL_CONFIG.deadband.scalar);
+    }
+    expect(rl.hueDegrees).toBeGreaterThan(GUARDRAIL_CONFIG.deadband.hueDegrees);
   });
 });
