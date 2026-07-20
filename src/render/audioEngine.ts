@@ -1,5 +1,6 @@
 import * as Tone from "tone";
 import type { Key, SceneSpec } from "../config/schema";
+import { envelopeToDb } from "../session/arc";
 import type { SpatialRenderer } from "./spatial";
 
 const KEY_ROOTS: Record<Key, string> = {
@@ -54,6 +55,8 @@ export class AudioEngine {
   private activeKey: Key = "C_major";
   private pendingKey: Key | null = null;
   private pendingKeyEvent: number | null = null;
+  private muted = false;
+  private sessionLevel = 1;
 
   async init(): Promise<void> {
     if (this.filter) return;
@@ -94,7 +97,21 @@ export class AudioEngine {
 
   /** Mute acts on the always-inline master so it is honored in both the direct and spatial routings. */
   setMuted(muted: boolean): void {
-    this.master?.volume.rampTo(muted ? -80 : 0, 2);
+    if (muted === this.muted) return;
+    this.muted = muted;
+    this.applyMaster(2);
+  }
+
+  /** Session presence 0..1 (the arc envelope): eases the whole field in and out via the master gain. */
+  setSessionLevel(level: number): void {
+    const clamped = Math.max(0, Math.min(1, level));
+    if (Math.abs(clamped - this.sessionLevel) < 0.004) return;
+    this.sessionLevel = clamped;
+    this.applyMaster(0.25);
+  }
+
+  private applyMaster(ramp: number): void {
+    this.master?.volume.rampTo(this.muted ? -80 : envelopeToDb(this.sessionLevel), ramp);
   }
 
   update(spec: Readonly<SceneSpec>): void {
@@ -141,6 +158,7 @@ export class AudioEngine {
     this.filter?.dispose(); this.limiter?.dispose(); this.master?.dispose();
     this.loops = []; this.filter = null; this.limiter = null; this.master = null; this.reverb = null;
     this.pad = null; this.motes = null; this.bass = null; this.pendingKey = null; this.activeKey = "C_major";
+    this.muted = false; this.sessionLevel = 1;
   }
 
   private note(octave: number): string {

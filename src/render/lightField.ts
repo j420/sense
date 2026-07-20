@@ -3,6 +3,7 @@ import type { SceneSpec } from "../config/schema";
 export class LightField {
   private spec: Readonly<SceneSpec> | null = null;
   private frameId: number | null = null;
+  private level = 1;
   private reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {}
@@ -10,6 +11,9 @@ export class LightField {
   update(spec: Readonly<SceneSpec>): void { this.spec = spec; }
 
   setReducedMotion(reduced: boolean): void { this.reducedMotion = reduced; }
+
+  /** Session presence 0..1 (the arc envelope): dims the whole field toward black as it eases out. */
+  setLevel(level: number): void { this.level = Math.max(0, Math.min(1, level)); }
 
   resize(width: number, height: number): void {
     this.canvas.width = Math.max(1, Math.floor(width));
@@ -37,8 +41,8 @@ export class LightField {
       const hue = spec.light.hue;
       const sat = Math.round(Math.max(0, Math.min(1, spec.light.sat)) * 100);
       const edgeSat = Math.round(sat * 0.6);
-      const coreL = 40 + 26 * phase;
-      const edgeL = 8 + 6 * phase;
+      const coreL = (40 + 26 * phase) * this.level;
+      const edgeL = (8 + 6 * phase) * this.level;
       // Deep base wash, then a soft radial bloom that swells and recedes with the breath rate.
       context.fillStyle = `hsl(${hue} ${edgeSat}% ${edgeL}%)`;
       context.fillRect(0, 0, width, height);

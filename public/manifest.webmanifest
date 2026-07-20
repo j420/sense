@@ -1,0 +1,14 @@
+{
+  "name": "SENSE — sensory regulation",
+  "short_name": "SENSE",
+  "description": "A calm, adaptive field that responds to your environment while keeping you in control.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101014",
+  "theme_color": "#101014",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

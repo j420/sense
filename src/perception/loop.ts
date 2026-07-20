@@ -1,4 +1,5 @@
 import type { SceneSpec } from "../config/schema";
+import { loudnessLabel, type AmbientSense } from "../fusion/micSense";
 import type { FusionFeatures } from "../fusion/sensorFusion";
 import type { AbstentionMachine } from "../guardrails/abstention";
 import type { SpecStore } from "../state/specStore";
@@ -35,6 +36,7 @@ export interface PerceptionLoopDeps {
   client: { perceive(frameB64: string, featureText: string, tier: ModelTier, signal: AbortSignal): Promise<PerceiveResult> };
   store: SpecStore;
   abstention: AbstentionMachine;
+  ambient?: AmbientSense;
   telemetry?: Telemetry;
   onStatus?(message: string): void;
   onDiagnostics?(diagnostics: PerceptionDiagnostics): void;
@@ -135,7 +137,8 @@ export class ManagedPerceptionLoop implements PerceptionLoop {
       const activeController = controller;
       this.timeout = setTimeout(() => { didTimeout = true; activeController.abort(); }, REQUEST_TIMEOUT_MS);
       this.monitorMotion(controller);
-      const result = await this.deps.client.perceive(frame.jpegBase64, featureText(features, weather, this.deps.weather), this.tier, controller.signal);
+      const ambient = this.deps.ambient ? this.deps.ambient.level() : null;
+      const result = await this.deps.client.perceive(frame.jpegBase64, featureText(features, weather, this.deps.weather, ambient), this.tier, controller.signal);
       // The loop may have been stopped or re-started while awaiting; never mutate state for a stale attempt.
       if (!this.running || epoch !== this.epoch) return;
       const timedOut = didTimeout || result.timedOut;
@@ -179,8 +182,8 @@ export class ManagedPerceptionLoop implements PerceptionLoop {
   }
 }
 
-function featureText(features: FusionFeatures, weather: Weather | null, weatherTool: Pick<WeatherTool, "toFeatureString">): string {
-  return [`motion_energy: ${features.motionEnergy.toFixed(3)}`, `luma_mean: ${features.lumaMean.toFixed(3)}`, `luma_variance: ${features.lumaVar.toFixed(4)}`, `hue_mean: ${features.hueMean}`, `saturation_mean: ${features.satMean.toFixed(3)}`, `signal: ${features.insufficient ? features.insufficiencyReason ?? "insufficient" : "adequate"}`, weatherTool.toFeatureString(weather)].join("\n");
+function featureText(features: FusionFeatures, weather: Weather | null, weatherTool: Pick<WeatherTool, "toFeatureString">, ambient: number | null): string {
+  return [`motion_energy: ${features.motionEnergy.toFixed(3)}`, `luma_mean: ${features.lumaMean.toFixed(3)}`, `luma_variance: ${features.lumaVar.toFixed(4)}`, `hue_mean: ${features.hueMean}`, `saturation_mean: ${features.satMean.toFixed(3)}`, `signal: ${features.insufficient ? features.insufficiencyReason ?? "insufficient" : "adequate"}`, ambient !== null ? `ambient_sound: ${loudnessLabel(ambient)} (${ambient.toFixed(2)})` : "ambient_sound: unknown", weatherTool.toFeatureString(weather)].join("\n");
 }
 function optionalWeather(weather: Pick<WeatherTool, "get">): Promise<Weather | null> {
   let timer: ReturnType<typeof setTimeout>;
